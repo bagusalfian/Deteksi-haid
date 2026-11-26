@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "next": "^14.2.35",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "description": "Aplikasi Deteksi Haid \u2014 prediksi siklus, pencatat jam mulai haid, pengingat hutang sholat & puasa qada",
+  "name": "deteksi-haid",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev",
+    "start": "next start"
+  },
+  "version": "1.0.0"
+}
