@@ -322,6 +322,9 @@ export default function Page() {
 
   return (
     <div className="wrap">
+      <div className="cute-decor" aria-hidden="true">
+        <span>💗</span><span>🌸</span><span>💜</span><span>🌷</span><span>💕</span><span>✨</span>
+      </div>
       {tab === 'home' && (
         <>
           {/* Header Flo */}

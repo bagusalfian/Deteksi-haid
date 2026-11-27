@@ -3,7 +3,10 @@
   --pink-deep: #ec407a;
   --pink-soft: #fce4ec;
   --pink-pale: #fdf3f0;
-  --pink-bg: #fdf3f0;
+  --pink-bg: #ffe3ec;
+  --cute-peach: #fff1e6;
+  --cute-lavender: #f3e8ff;
+  --cute-mint: #e6f7f1;
   --teal: #26a69a;
   --teal-soft: #e0f2f1;
   --ink: #1a1a1a;
@@ -18,15 +21,38 @@ html { -webkit-tap-highlight-color: transparent; }
 body {
   margin: 0;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  background: var(--pink-bg);
+  background-color: #ffe9f1;
   background-image:
-    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(240, 98, 146, 0.14), transparent),
-    radial-gradient(ellipse 70% 38% at 88% 55%, rgba(240, 98, 146, 0.10), transparent);
+    /* blob pastel lembut */
+    radial-gradient(ellipse 62% 34% at 8% -4%, rgba(255, 183, 213, 0.85), transparent 70%),
+    radial-gradient(ellipse 55% 32% at 96% 12%, rgba(199, 181, 255, 0.75), transparent 70%),
+    radial-gradient(ellipse 58% 30% at 50% 48%, rgba(255, 214, 165, 0.55), transparent 70%),
+    radial-gradient(ellipse 70% 36% at 88% 88%, rgba(255, 183, 213, 0.6), transparent 70%),
+    radial-gradient(ellipse 55% 30% at 4% 82%, rgba(199, 181, 255, 0.5), transparent 70%),
+    /* pola hati kecil semi-transparan */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cpath d='M18 10c-4 0-7 3-7 7 0 5 7 9 11 13 4-4 11-8 11-13 0-4-3-7-7-7-3 0-5 2-4 2-1 0-1-2-4-2z' fill='%23f06292' fill-opacity='0.05'/%3E%3Ccircle cx='56' cy='52' r='2.5' fill='%23ec407a' fill-opacity='0.07'/%3E%3Ccircle cx='8' cy='54' r='2' fill='%237c6cf0' fill-opacity='0.08'/%3E%3C/svg%3E"),
+    /* gradient dasar pink muda → peach → lavender muda */
+    linear-gradient(165deg, #ffe3ec 0%, #fff1e6 42%, #fdeef7 62%, #f3e8ff 100%);
+  background-attachment: fixed;
   color: var(--ink);
   line-height: 1.55;
   min-height: 100vh;
 }
-.wrap { max-width: 760px; margin: 0 auto; padding: 14px 16px 96px; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 14px 16px 96px; position: relative; z-index: 1; }
+
+/* ---------- Dekorasi cute (hati & bunga melayang, tidak menutupi konten) ---------- */
+@keyframes driftSoft { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-10px) rotate(5deg); } }
+.cute-decor { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.cute-decor span {
+  position: absolute; opacity: 0.55; filter: saturate(1.1);
+  animation: driftSoft 5s ease-in-out infinite; font-size: 22px;
+}
+.cute-decor span:nth-child(1) { top: 3%; right: 6%; font-size: 26px; animation-delay: 0s; }
+.cute-decor span:nth-child(2) { top: 11%; left: 3%; font-size: 18px; animation-delay: 0.8s; }
+.cute-decor span:nth-child(3) { top: 34%; right: 2%; font-size: 20px; animation-delay: 1.6s; }
+.cute-decor span:nth-child(4) { top: 58%; left: 1%; font-size: 24px; animation-delay: 0.4s; }
+.cute-decor span:nth-child(5) { top: 78%; right: 5%; font-size: 18px; animation-delay: 1.2s; }
+.cute-decor span:nth-child(6) { top: 47%; left: 5%; font-size: 15px; animation-delay: 2s; }
 
 /* ---------- Animasi ---------- */
 @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
