@@ -488,6 +488,10 @@ export default function Page() {
               <h3>Haid berikutnya</h3>
               <div><div className="val" style={{ fontSize: 19 }}>{fmtDate(nextPeriod)}</div><p>{daysToNext === null ? 'Catat haid dulu ya' : `${daysToNext} hari lagi`}</p></div>
             </button>
+            <button className="insight-card" onClick={() => setTab('calendar')}>
+              <h3><span className="dot dashed-teal" /> Ovulasi</h3>
+              <div><div className="val" style={{ fontSize: 19 }}>{fmtDate(ovulation)}</div><p>{ovulation ? `Masa subur: ${fmtDate(fertileStart)} s/d ${fmtDate(fertileEnd)}` : 'Catat haid dulu supaya prediksi ovulasi muncul'}</p></div>
+            </button>
           </div>
 
           {/* Panel Hari Ini / Gejala */}
