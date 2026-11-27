@@ -30,6 +30,18 @@ const INTIMACY = [
 const DAY_LETTERS = ['M', 'S', 'S', 'R', 'K', 'J', 'S'];
 const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
+/* ---------- Chatbot Tanya Haid (100% client-side, tanpa server) ---------- */
+const CHAT_LS_KEY = 'deteksi-haid-chat-v1';
+const CHAT_WELCOME = 'Halo! Aku asisten Deteksi Haid 💗 Tanya apa saja seputar haid berikutnya, ovulasi, masa subur, gejala, sampai hutang sholat — atau pilih pertanyaan cepat di bawah ya.';
+const QUICK_QUESTIONS = [
+  'Kapan haid berikutnya?',
+  'Kapan ovulasi?',
+  'Masa suburku kapan?',
+  'Bagaimana cara catat haid?',
+  'Apa itu hutang sholat?',
+  'Haidku telat, kenapa?',
+];
+
 function dstr(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -106,6 +118,11 @@ export default function Page() {
   const [editIntimacy, setEditIntimacy] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [editDays, setEditDays] = useState([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMsgs, setChatMsgs] = useState([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoaded, setChatLoaded] = useState(false);
+  const chatEndRef = useRef(null);
   const logRef = useRef(null);
   const todayRef = useRef(null);
 
@@ -114,6 +131,18 @@ export default function Page() {
       const raw = localStorage.getItem(LS_KEY);
       if (raw) setState({ ...defaultState, ...JSON.parse(raw) });
     } catch (e) {}
+    try {
+      const craw = localStorage.getItem(CHAT_LS_KEY);
+      if (craw) {
+        const parsed = JSON.parse(craw);
+        setChatMsgs(Array.isArray(parsed) && parsed.length > 0 ? parsed.slice(-30) : [{ role: 'bot', text: CHAT_WELCOME }]);
+      } else {
+        setChatMsgs([{ role: 'bot', text: CHAT_WELCOME }]);
+      }
+    } catch (e) {
+      setChatMsgs([{ role: 'bot', text: CHAT_WELCOME }]);
+    }
+    setChatLoaded(true);
     setLoaded(true);
     if ('Notification' in window) setNotif(Notification.permission);
     if ('serviceWorker' in navigator) {
@@ -126,6 +155,18 @@ export default function Page() {
       try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
     }
   }, [state, loaded]);
+
+  // Simpan riwayat chat (maks 30 pesan terakhir)
+  useEffect(() => {
+    if (chatLoaded) {
+      try { localStorage.setItem(CHAT_LS_KEY, JSON.stringify(chatMsgs.slice(-30))); } catch (e) {}
+    }
+  }, [chatMsgs, chatLoaded]);
+
+  // Scroll chat ke pesan terbaru
+  useEffect(() => {
+    if (chatOpen) chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMsgs, chatOpen]);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -386,6 +427,103 @@ export default function Page() {
     setShowToday(true);
     setTimeout(() => todayRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
     if (focusIntimacy) setEditIntimacy(true);
+  };
+
+  /* ---------- Chatbot: jawab dari aturan kata kunci + data siklus user ---------- */
+  const getBotReply = (raw) => {
+    const q = raw.toLowerCase();
+    const has = (...words) => words.some((w) => q.includes(w));
+    const isGreeting = q === 'hi' || q.startsWith('hi ') || q.startsWith('hai') || q.startsWith('halo') || q.startsWith('hallo') || q.startsWith('hello') || q.includes('assalamu') || q.includes('selamat pagi') || q.includes('selamat siang') || q.includes('selamat sore') || q.includes('selamat malam');
+
+    if (isGreeting) {
+      return 'Halo! Senang bisa bantu 💗 Aku bisa jawab seputar haid berikutnya, ovulasi, masa subur, gejala, sampai hutang sholat dan puasa qada. Silakan tanya, atau pilih pertanyaan cepat di bawah ya.';
+    }
+    if (has('terima kasih', 'makasih', 'thanks', 'thank you')) {
+      return 'Sama-sama! 💗 Semoga sehat selalu ya. Kalau ada yang mau ditanyakan lagi, aku di sini.';
+    }
+    if (has('siapa kamu', 'kamu siapa', 'kamu bot', 'kamu robot')) {
+      return 'Aku chatbot Deteksi Haid — asisten otomatis di dalam aplikasi ini. Aku menjawab dari data siklus yang kamu catat di HP ini, jadi semua jawaban bersifat perkiraan dan tersimpan lokal, tanpa internet. Untuk hal medis serius, tetap konsultasi ke dokter atau bidan ya.';
+    }
+    // Ovulasi & masa subur — dicek dulu sebelum "haid" umum
+    if (has('ovulasi', 'masa subur', 'subur')) {
+      if (!ovulation) return 'Aku belum bisa memprediksi ovulasi karena belum ada data haid. Catat haid pertamamu dulu di beranda (tanggal & jam mulai haid), nanti aku hitungkan tanggal ovulasi dan masa suburnya.';
+      return `Ovulasi diperkirakan ${fmtDate(ovulation)}. Masa suburmu ${fmtDate(fertileStart)} s/d ${fmtDate(fertileEnd)} — peluang hamil paling tinggi di rentang itu. Ingat ya, ini hanya perkiraan berdasarkan siklus ${state.cycleLength} hari, bukan alat kontrasepsi atau diagnosis.`;
+    }
+    // Haid berikutnya
+    if (has('kapan haid', 'haid berikutnya', 'haid kapan', 'datang bulan', 'mens kapan', 'menstruasi kapan')) {
+      if (!nextPeriod) return 'Aku belum bisa memprediksi karena belum ada data haid. Catat haid pertamamu dulu di beranda (tanggal & jam mulai haid), nanti aku hitungkan.';
+      if (daysToNext === 0) return `Haid diperkirakan hari ini (${fmtDate(nextPeriod)}). Siap-siap ya! 💗`;
+      if (daysToNext > 0) return `Haid berikutnya diperkirakan ${fmtDate(nextPeriod)} — ${daysToNext} hari lagi. Prediksi ini dihitung dari haid terakhirmu dengan panjang siklus ${state.cycleLength} hari.`;
+      return `Perkiraan haid terakhirmu (${fmtDate(nextPeriod)}) sudah lewat. Kalau sudah haid, catat tanggal barunya di beranda supaya prediksi berikutnya akurat ya.`;
+    }
+    // Telat / tidak teratur
+    if (has('telat', 'terlambat', 'tidak teratur', 'nggak teratur', 'gak teratur', 'tidak datang')) {
+      return 'Haid telat bisa disebabkan banyak hal — stres, kelelahan, perubahan berat badan, atau perubahan hormon. Coba catat 2–3 siklus dulu di aplikasi ini supaya polanya kelihatan. Kalau telat lebih dari 2 minggu, siklus sangat tidak teratur, atau disertai nyeri hebat / pendarahan tidak biasa, sebaiknya konsultasi ke dokter atau bidan ya. Aku tidak bisa mendiagnosis penyakit.';
+    }
+    // Panjang siklus
+    if (has('siklus')) {
+      return `Panjang siklusmu saat ini ${state.cycleLength} hari dan lama haid ${state.periodLength} hari. Kalau mau diubah, buka tab Pengaturan di bawah, lalu isi angka yang sesuai. Siklus normal umumnya 21–35 hari.`;
+    }
+    // Gejala
+    if (has('kram', 'nyeri', 'sakit perut', 'sakit kepala', 'pusing')) {
+      return 'Untuk kram atau nyeri haid, coba kompres hangat di perut bawah, minum air hangat, istirahat cukup, dan olahraga ringan seperti jalan kaki. Kalau nyerinya sangat hebat sampai mengganggu aktivitas atau tidak membaik, konsultasikan ke dokter ya. Jangan lupa catat gejalanya di panel Hari Ini supaya polanya tercatat.';
+    }
+    if (has('jerawat')) {
+      return 'Jerawat menjelang haid umum terjadi karena perubahan hormon. Jaga kebersihan wajah, jangan dipencet, dan cukup tidur. Kalau jerawatnya parah atau tidak membaik, bisa konsultasi ke dokter kulit. Kamu bisa mencatat "Jerawat" di panel Hari Ini.';
+    }
+    if (has('lelah', 'capek', 'cape', 'lemas', 'lemes')) {
+      return 'Rasa lelah saat haid itu wajar — tubuh kehilangan darah dan zat besi. Coba perbanyak makanan bergizi (sayur hijau, daging, kacang-kacangan), minum cukup air, dan tidur yang cukup. Kalau lemasnya berat atau sering pusing, konsultasikan ke dokter ya.';
+    }
+    if (has('mood', 'emosi', 'marah', 'sedih', 'sensitif', 'baper')) {
+      return 'Perubahan mood menjelang haid itu umum karena fluktuasi hormon. Coba istirahat cukup, gerak ringan, dan cerita ke orang terdekat. Kamu bisa mencatat "Suasana hati berubah-ubah" di panel Hari Ini supaya polanya kelihatan tiap siklus.';
+    }
+    if (has('payudara')) {
+      return 'Payudara sensitif atau nyeri menjelang haid umum terjadi karena perubahan hormon, biasanya membaik setelah haid selesai. Pakai bra yang nyaman dan kompres hangat bisa membantu. Kalau ada benjolan atau nyeri yang tidak hilang setelah haid, sebaiknya periksa ke dokter ya.';
+    }
+    if (has('gejala')) {
+      return 'Gejala yang bisa kamu catat di aplikasi ini: kram perut, sakit kepala, mood berubah, lelah, mual, nyeri punggung, jerawat, nafsu makan naik, payudara sensitif, dan suasana hati berubah-ubah. Buka panel Hari Ini dari tombol "Gejala" di beranda, lalu pilih yang dirasakan — gejalanya ikut tersimpan saat kamu menyimpan catatan haid.';
+    }
+    // Hutang sholat — catat fiqih: tidak wajib diqadha
+    if (has('hutang sholat', 'qadha sholat', 'qadha salat', 'hutang salat', 'sholat', 'salat', 'shalat')) {
+      return 'Di aplikasi ini hutang sholat dihitung otomatis dari jam mulai haid sampai jam suci, memakai perkiraan waktu sholat WIB. Cek di tab "Hutang Sholat", lalu tekan "Qadha 1×" tiap kali sudah membayar satu sholat.\n\nCatatan fiqih: sholat yang ditinggalkan saat haid tidak wajib diqadha menurut mayoritas ulama — yang wajib diqadha adalah puasa Ramadhan. Penghitung sholat di aplikasi ini adalah catatan pribadi, bukan kewajiban.';
+    }
+    // Puasa qada
+    if (has('puasa')) {
+      return `Puasa Ramadhan yang terlewat saat haid wajib diqadha. Di tab "Hutang Sholat", bagian Puasa Qada, isi "Hari puasa terlewat" dan "Sudah dibayar" — sekarang tercatat ${Math.min(state.puasaPaid, state.puasaTotal)}/${state.puasaTotal} hari sudah diqadha.`;
+    }
+    // Peluang hamil
+    if (has('hamil', 'peluang hamil', 'kesuburan')) {
+      return `Peluang hamil hari ini: ${pregnancyChance.toLowerCase()}. ${phase.desc} Perkiraan ini dihitung dari siklusmu dan bukan alat kontrasepsi maupun diagnosis — kalau ada rencana kehamilan atau kekhawatiran, konsultasikan ke dokter atau bidan ya.`;
+    }
+    // Cara pakai aplikasi
+    if (has('cara catat', 'catat haid', 'cara pakai', 'cara menggunakan', 'cara memakai', 'cara mencatat')) {
+      return 'Cara mencatat haid: di beranda, isi "Tanggal & jam mulai haid" lalu tekan "Simpan Catatan & Hitung Hutang Sholat". Kalau sudah suci, isi juga "Tanggal & jam suci" supaya hutang sholat terhitung. Jam mulai haid itu penting untuk menghitung sholat yang terlewat.';
+    }
+    if (has('edit kalender', 'ubah tanggal', 'edit tanggal')) {
+      return 'Untuk mengedit tanggal haid: buka tab Kalender, tekan "Edit tanggal periode haid" (atau ketuk tanggal mana pun). Ketuk lingkaran di bawah tanggal untuk menandai/menghapus hari haid, lalu tekan Simpan. Prediksi dan hutang sholat akan dihitung ulang otomatis.';
+    }
+    if (has('export', 'unduh', 'download', 'rekap')) {
+      return 'Untuk mengunduh rekap: buka tab Pengaturan, tekan "Unduh Rekap (.txt)". Rekap berisi riwayat haid, prediksi, hutang sholat, dan puasa qada — tersimpan sebagai file teks di HP kamu.';
+    }
+    if (has('pengingat', 'notifikasi', 'reminder')) {
+      return 'Pengingat H-3 & H-1 bisa diaktifkan di tab Pengaturan — tekan "Aktifkan Pengingat H-3 & H-1" dan izinkan notifikasi. Pengingat muncul saat aplikasi dibuka, 3 hari dan 1 hari sebelum haid diperkirakan datang.';
+    }
+    return 'Maaf, aku belum paham pertanyaan itu. Coba tanya dengan kata lain, atau pilih salah satu pertanyaan cepat di bawah ini ya. Aku bisa bantu seputar haid berikutnya, ovulasi, masa subur, gejala, hutang sholat, dan cara pakai aplikasi.';
+  };
+
+  const sendChat = (text) => {
+    const msg = (text ?? chatInput).trim();
+    if (!msg) return;
+    setChatMsgs((prev) => [...prev, { role: 'user', text: msg }].slice(-30));
+    setChatInput('');
+    const reply = getBotReply(msg);
+    setTimeout(() => {
+      setChatMsgs((prev) => [...prev, { role: 'bot', text: reply }].slice(-30));
+    }, 450);
+  };
+
+  const clearChat = () => {
+    setChatMsgs([{ role: 'bot', text: CHAT_WELCOME }]);
   };
 
   const filteredSymptoms = SYMPTOMS.filter((s) => s.toLowerCase().includes(search.toLowerCase()));
@@ -772,6 +910,46 @@ export default function Page() {
           <span className="nav-ico">⚙️</span>Pengaturan
         </button>
       </nav>
+
+      {/* Chatbot Tanya Haid */}
+      <button className="chat-fab" aria-label={chatOpen ? 'Tutup chatbot' : 'Buka chatbot'} onClick={() => setChatOpen(!chatOpen)}>
+        {chatOpen ? '✕' : '💬'}
+      </button>
+      {chatOpen && (
+        <div className="chat-panel">
+          <div className="chat-head">
+            <div>
+              <b>💗 Tanya Haid</b>
+              <span>Chatbot otomatis — jawaban instan</span>
+            </div>
+            <div className="chat-head-btns">
+              <button type="button" aria-label="Hapus riwayat chat" onClick={clearChat}>🗑️</button>
+              <button type="button" aria-label="Tutup chat" onClick={() => setChatOpen(false)}>✕</button>
+            </div>
+          </div>
+          <div className="chat-body">
+            {chatMsgs.map((m, i) => (
+              <div key={i} className={`chat-msg ${m.role}`}>{m.text}</div>
+            ))}
+            <div ref={chatEndRef} />
+          </div>
+          <div className="chat-chips">
+            {QUICK_QUESTIONS.map((qq) => (
+              <button key={qq} type="button" onClick={() => sendChat(qq)}>{qq}</button>
+            ))}
+          </div>
+          <div className="chat-input-row">
+            <input
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') sendChat(); }}
+              placeholder="Tulis pertanyaanmu…"
+              aria-label="Tulis pertanyaan"
+            />
+            <button type="button" onClick={() => sendChat()} aria-label="Kirim">➤</button>
+          </div>
+        </div>
+      )}
 
       {toast && <div className="toast">{toast}</div>}
     </div>
