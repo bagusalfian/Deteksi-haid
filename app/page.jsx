@@ -433,7 +433,7 @@ export default function Page() {
   const getBotReply = (raw) => {
     const q = raw.toLowerCase();
     const has = (...words) => words.some((w) => q.includes(w));
-    const isGreeting = q === 'hi' || q.startsWith('hi ') || q.startsWith('hai') || q.startsWith('halo') || q.startsWith('hallo') || q.startsWith('hello') || q.includes('assalamu') || q.includes('selamat pagi') || q.includes('selamat siang') || q.includes('selamat sore') || q.includes('selamat malam');
+    const isGreeting = /^(hai|hi|halo|hallo|hello)\b/.test(q) || q.includes('assalamu') || q.includes('selamat pagi') || q.includes('selamat siang') || q.includes('selamat sore') || q.includes('selamat malam');
 
     if (isGreeting) {
       return 'Halo! Senang bisa bantu 💗 Aku bisa jawab seputar haid berikutnya, ovulasi, masa subur, gejala, sampai hutang sholat dan puasa qada. Silakan tanya, atau pilih pertanyaan cepat di bawah ya.';
