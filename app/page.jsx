@@ -104,6 +104,8 @@ export default function Page() {
   const [showToday, setShowToday] = useState(false);
   const [search, setSearch] = useState('');
   const [editIntimacy, setEditIntimacy] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [editDays, setEditDays] = useState([]);
   const logRef = useRef(null);
   const todayRef = useRef(null);
 
@@ -205,9 +207,80 @@ export default function Page() {
     for (let i = 0; i < startOffset; i++) cells.push(null);
     for (let d = 1; d <= daysInMonth; d++) {
       const date = new Date(monthDate.getFullYear(), monthDate.getMonth(), d);
-      cells.push({ day: d, cls: classify(date), isToday: dstr(date) === dstr(today), hasNote: state.records.some((r) => r.start && dstr(parseLocal(r.start)) === dstr(date)) });
+      cells.push({ day: d, ds: dstr(date), cls: classify(date), isToday: dstr(date) === dstr(today), hasNote: state.records.some((r) => r.start && dstr(parseLocal(r.start)) === dstr(date)) });
     }
     return cells;
+  };
+
+  // Semua hari haid yang tercatat (semua bulan), untuk mode edit kalender.
+  const recordedDays = useMemo(() => {
+    const set = new Set();
+    state.records.forEach((r) => {
+      const s = parseLocal(r.start);
+      if (!s) return;
+      const e = r.end ? parseLocal(r.end) : addDays(s, state.periodLength);
+      let cur = new Date(s.getFullYear(), s.getMonth(), s.getDate());
+      const last = new Date(e.getFullYear(), e.getMonth(), e.getDate());
+      while (cur < last) {
+        set.add(dstr(cur));
+        cur.setDate(cur.getDate() + 1);
+      }
+    });
+    return set;
+  }, [state.records, state.periodLength]);
+
+  const editSet = useMemo(() => new Set(editDays), [editDays]);
+
+  const enterEditMode = () => {
+    setEditDays([...recordedDays]);
+    setEditMode(true);
+  };
+  const cancelEdit = () => {
+    setEditMode(false);
+    setEditDays([]);
+  };
+  const toggleEditDay = (ds) => {
+    setEditDays((prev) => (prev.includes(ds) ? prev.filter((x) => x !== ds) : [...prev, ds]));
+  };
+  // Simpan hasil edit kalender: kelompokkan hari yang dicentang jadi
+  // rentang haid berurutan, simpan sebagai catatan (jam 00:00) + hitung
+  // ulang hutang sholat. Catatan lama yang tidak disentuh edit dipertahankan.
+  const saveEdit = () => {
+    const days = [...editDays].sort();
+    const runs = [];
+    days.forEach((ds) => {
+      const lastRun = runs[runs.length - 1];
+      if (lastRun && dayDiff(parseLocal(lastRun[lastRun.length - 1] + 'T00:00'), parseLocal(ds + 'T00:00')) === 1) {
+        lastRun.push(ds);
+      } else {
+        runs.push([ds]);
+      }
+    });
+    const oldByStart = {};
+    state.records.forEach((r) => {
+      const s = parseLocal(r.start);
+      if (s) oldByStart[dstr(s)] = r;
+    });
+    const newRecords = [];
+    const newDebts = {};
+    runs.forEach((run) => {
+      const startStr = `${run[0]}T00:00`;
+      const endStr = `${dstr(addDays(parseLocal(run[run.length - 1] + 'T00:00'), 1))}T00:00`;
+      const old = oldByStart[run[0]];
+      const id = old ? old.id : `edit-${run[0]}-${Date.now().toString(36)}`;
+      const missed = calcMissed(parseLocal(startStr), parseLocal(endStr));
+      const entry = {};
+      PRAYERS.forEach((p) => {
+        const oldPaid = old && state.debts[old.id] ? state.debts[old.id][p.name]?.paid || 0 : 0;
+        entry[p.name] = { total: missed[p.name], paid: Math.min(oldPaid, missed[p.name]) };
+      });
+      newRecords.push({ id, start: startStr, end: endStr, flow: old ? old.flow : 'Sedang', symptoms: old ? old.symptoms : [] });
+      newDebts[id] = entry;
+    });
+    setState({ ...state, records: newRecords, debts: newDebts });
+    setEditMode(false);
+    setEditDays([]);
+    showToast('Tanggal haid disimpan ✓');
   };
 
   const debtSummary = useMemo(() => {
@@ -514,15 +587,49 @@ export default function Page() {
       {tab === 'calendar' && (
         <>
           <div className="cal-head-row anim-in">
-            <button className="icon-btn" aria-label="Tutup kalender" onClick={() => setTab('home')}>✕</button>
+            <button className="icon-btn" aria-label="Tutup kalender" onClick={() => { setEditMode(false); setTab('home'); }}>✕</button>
             <div className="cal-toggle">
-              <button className={calView === 'month' ? 'on' : ''} onClick={() => setCalView('month')}>Bulan</button>
-              <button className={calView === 'year' ? 'on' : ''} onClick={() => setCalView('year')}>Tahun</button>
+              <button className={calView === 'month' ? 'on' : ''} onClick={() => { setEditMode(false); setCalView('month'); }}>Bulan</button>
+              <button className={calView === 'year' ? 'on' : ''} onClick={() => { setEditMode(false); setCalView('year'); }}>Tahun</button>
             </div>
             <button className="icon-btn" aria-label="Pengaturan" onClick={() => setTab('settings')}>⚙️</button>
           </div>
 
           {calView === 'month' ? (
+            editMode ? (
+              <>
+                <p className="sub" style={{ textAlign: 'center', marginTop: 12 }}>Ketuk lingkaran di bawah tanggal untuk menandai / menghapus hari haid.</p>
+                {[calMonth, nextMonth].map((mDate) => (
+                  <div key={dstr(mDate)} className="anim-in">
+                    <h2 className="cal-month-title">{MONTH_NAMES[mDate.getMonth()]}{mDate.getFullYear() !== today.getFullYear() ? ` ${mDate.getFullYear()}` : ''}</h2>
+                    <div className="edit-cal-head">
+                      {DAY_LETTERS.map((d, i) => <div key={i}>{d}</div>)}
+                    </div>
+                    <div className="edit-cal">
+                      {monthCells(mDate).map((c, i) => {
+                        if (c === null) return <div key={i} />;
+                        const on = editSet.has(c.ds);
+                        return (
+                          <button key={i} type="button" className={`edit-day ${c.isToday ? 'is-today' : ''}`} onClick={() => toggleEditDay(c.ds)} aria-label={`${c.day} ${MONTH_NAMES[mDate.getMonth()]} ${on ? 'hari haid' : 'bukan haid'}`}>
+                            {c.isToday && <span className="edit-today-lbl">HARI INI</span>}
+                            <span className={`edit-num ${on ? 'on' : ''}`}>{c.day}</span>
+                            <span className={`edit-circle ${on ? 'on' : ''}`}>{on ? '✓' : ''}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+                <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
+                  <button className="btn ghost small" style={{ flex: 1 }} onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1))}>‹ Bulan lalu</button>
+                  <button className="btn ghost small" style={{ flex: 1 }} onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1))}>Bulan depan ›</button>
+                </div>
+                <div className="edit-actions">
+                  <button type="button" onClick={cancelEdit}>Batal</button>
+                  <button type="button" onClick={saveEdit}>Simpan</button>
+                </div>
+              </>
+            ) : (
             <>
               {[calMonth, nextMonth].map((mDate) => (
                 <div key={dstr(mDate)} className="anim-in">
@@ -532,10 +639,10 @@ export default function Page() {
                     {monthCells(mDate).map((c, i) => c === null
                       ? <div key={i} />
                       : (
-                        <div key={i} className={`flo-day ${c.cls} ${c.isToday ? 'today' : ''}`}>
+                        <button key={i} type="button" className={`flo-day ${c.cls} ${c.isToday ? 'today' : ''}`} onClick={enterEditMode} aria-label={`${c.day} ${MONTH_NAMES[mDate.getMonth()]}`}>
                           {c.day}
                           {c.hasNote && !c.isToday ? <span className="dot-below" /> : null}
-                        </div>
+                        </button>
                       ))}
                   </div>
                 </div>
@@ -550,9 +657,10 @@ export default function Page() {
                 <span><span className="dot" style={{ background: '#26a69a' }} />Masa subur</span>
                 <span><span className="dot dashed-teal" />Ovulasi</span>
               </div>
-              <button className="btn pill" onClick={scrollToLog}>Edit tanggal periode haid</button>
+              <button className="btn pill" onClick={enterEditMode}>Edit tanggal periode haid</button>
               <p className="sub" style={{ textAlign: 'center', marginTop: 10 }}>Haid berikutnya: {fmtDate(nextPeriod)} • Ovulasi: {fmtDate(ovulation)}</p>
             </>
+            )
           ) : (
             <>
               <h2 className="cal-month-title">{calMonth.getFullYear()}</h2>

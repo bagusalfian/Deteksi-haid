@@ -220,6 +220,37 @@ input:focus, select:focus { outline: 2px solid var(--pink); border-color: var(--
   transition: width 0.5s ease;
 }
 
+/* ---------- Mode edit kalender (lingkaran centang, gaya screenshot) ---------- */
+.edit-cal-head {
+  display: grid; grid-template-columns: repeat(7, 1fr); text-align: center;
+  font-size: 13px; color: #777; padding: 6px 0; border-bottom: 1px solid var(--line);
+}
+.edit-cal { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 16px; padding: 12px 0 6px; }
+.edit-day {
+  background: none; border: none; cursor: pointer; font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px 0; position: relative;
+}
+.edit-num { font-size: 17px; color: var(--ink); line-height: 1.1; }
+.edit-num.on { color: var(--pink-deep); font-weight: 700; }
+.edit-day.is-today .edit-num { font-weight: 800; }
+.edit-today-lbl { font-size: 8px; font-weight: 800; letter-spacing: 0.4px; color: var(--ink); }
+.edit-circle {
+  width: 34px; height: 34px; border-radius: 50%; border: 2px solid #9e9e9e; background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 18px; font-weight: 700; transition: transform 0.12s ease, background 0.12s ease;
+}
+.edit-day:active .edit-circle { transform: scale(0.9); }
+.edit-circle.on { background: var(--pink); border-color: var(--pink); }
+.edit-actions {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 20px 6px 6px; margin-top: 16px; border-top: 1px solid var(--line);
+}
+.edit-actions button {
+  background: none; border: none; cursor: pointer; font-family: inherit;
+  color: var(--pink-deep); font-size: 19px; font-weight: 600; padding: 6px 10px;
+}
+.edit-actions button:active { transform: scale(0.95); }
+
 /* ---------- Kalender Flo ---------- */
 .cal-toggle {
   display: inline-flex; background: #f0eeee; border-radius: 999px; padding: 4px; margin: 0 auto;
@@ -236,6 +267,7 @@ input:focus, select:focus { outline: 2px solid var(--pink); border-color: var(--
 .flo-day {
   aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font-size: 16px; position: relative; background: transparent; border: 2px solid transparent;
+  font-family: inherit; cursor: pointer; padding: 0; color: var(--ink);
 }
 .flo-day.period { background: var(--pink); color: #fff; font-weight: 700; }
 .flo-day.period-pred { border: 2px dashed var(--pink); color: var(--pink-deep); font-weight: 700; }
