@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 const LS_KEY = 'deteksi-haid-v1';
 const PRAYERS = [
@@ -12,6 +12,23 @@ const PRAYERS = [
 ];
 const SYMPTOMS = ['Kram perut', 'Sakit kepala', 'Mood berubah', 'Lelah', 'Mual', 'Nyeri punggung', 'Jerawat', 'Nafsu makan naik'];
 const FLOWS = ['Ringan', 'Sedang', 'Deras'];
+const MOOD_CHIPS = [
+  { label: 'Payudara sensitif', icon: '💗' },
+  { label: 'Kelelahan', icon: '🔋' },
+  { label: 'Jerawat', icon: '🟤' },
+  { label: 'Suasana hati berubah-ubah', icon: '😢' },
+];
+const INTIMACY = [
+  'Tidak melakukan hubungan intim',
+  'Hubungan intim dengan alat',
+  'Hubungan intim tanpa alat kontrasepsi',
+  'Seks oral',
+  'Seks anal',
+  'Masturbasi',
+  'Sentuhan sensual',
+];
+const DAY_LETTERS = ['M', 'S', 'S', 'R', 'K', 'J', 'S'];
+const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 function dstr(d) {
   const y = d.getFullYear();
@@ -69,6 +86,7 @@ const defaultState = {
   debts: {},
   puasaTotal: 0,
   puasaPaid: 0,
+  intimacy: [],
 };
 
 export default function Page() {
@@ -80,7 +98,14 @@ export default function Page() {
   const [symptoms, setSymptoms] = useState([]);
   const [toast, setToast] = useState('');
   const [notif, setNotif] = useState('default');
+  const [tab, setTab] = useState('home');
+  const [calView, setCalView] = useState('month');
   const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
+  const [showToday, setShowToday] = useState(false);
+  const [search, setSearch] = useState('');
+  const [editIntimacy, setEditIntimacy] = useState(false);
+  const logRef = useRef(null);
+  const todayRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -122,51 +147,69 @@ export default function Page() {
 
   const today = new Date();
   const daysToNext = nextPeriod ? dayDiff(today, nextPeriod) : null;
+  const cycleDay = lastStart ? dayDiff(lastStart, today) + 1 : null;
+
   const phase = useMemo(() => {
-    if (!lastStart) return { label: 'Belum ada data', cls: '', desc: 'Catat haid pertamamu di bawah supaya prediksi bisa jalan.' };
+    if (!lastStart) return { label: 'Belum ada data', desc: 'Catat haid pertamamu di bawah supaya prediksi bisa jalan.' };
     const sinceStart = dayDiff(lastStart, today);
     if (sinceStart >= 0 && sinceStart < state.periodLength) {
-      return { label: 'Sedang Haid', cls: 'red', desc: `Hari ke-${sinceStart + 1} dari perkiraan ${state.periodLength} hari haid.` };
+      return { label: 'Sedang Haid', desc: `Hari ke-${sinceStart + 1} dari perkiraan ${state.periodLength} hari haid.` };
     }
     if (fertileStart && fertileEnd && today >= fertileStart && today <= fertileEnd) {
-      return { label: 'Masa Subur', cls: 'green', desc: 'Jendela subur sedang berlangsung — ovulasi diperkirakan ' + fmtDate(ovulation) + '.' };
+      return { label: 'Masa Subur', desc: 'Jendela subur sedang berlangsung — ovulasi diperkirakan ' + fmtDate(ovulation) + '.' };
     }
     if (ovulation && dayDiff(today, ovulation) === 0) {
-      return { label: 'Hari Ovulasi', cls: 'green', desc: 'Hari ini diperkirakan ovulasi.' };
+      return { label: 'Hari Ovulasi', desc: 'Hari ini diperkirakan ovulasi.' };
     }
     if (daysToNext !== null && daysToNext > 0) {
-      return { label: 'Fase Normal', cls: '', desc: `Haid berikutnya diperkirakan ${fmtDate(nextPeriod)}.` };
+      return { label: 'Fase Normal', desc: `Haid berikutnya diperkirakan ${fmtDate(nextPeriod)}.` };
     }
-    return { label: 'Fase Normal', cls: '', desc: 'Perkiraan haid berikutnya sudah lewat — catat haid terbaru.' };
+    return { label: 'Fase Normal', desc: 'Perkiraan haid berikutnya sudah lewat — catat haid terbaru.' };
   }, [lastStart, today, state.periodLength, fertileStart, fertileEnd, ovulation, daysToNext, nextPeriod]);
 
-  const ringPct = daysToNext === null ? 0 : Math.max(0, Math.min(100, Math.round(((state.cycleLength - daysToNext) / state.cycleLength) * 100)));
+  const isFertileToday = fertileStart && fertileEnd && today >= fertileStart && today <= fertileEnd;
+  const isPeriodToday = lastStart && dayDiff(lastStart, today) >= 0 && dayDiff(lastStart, today) < state.periodLength;
+  const pregnancyChance = !lastStart ? 'Belum diketahui'
+    : isPeriodToday ? 'Rendah'
+    : isFertileToday ? 'Tinggi'
+    : (fertileStart && dayDiff(today, fertileStart) >= -2 && dayDiff(today, fertileStart) < 0 ? 'Sedang' : 'Rendah');
 
-  // Kalender bulan ini
-  const calDays = useMemo(() => {
-    const first = new Date(calMonth.getFullYear(), calMonth.getMonth(), 1);
+  // Klasifikasi tanggal untuk kalender & strip minggu (gaya Flo)
+  const classify = (date) => {
+    const inRecord = state.records.some((r) => {
+      const s = parseLocal(r.start);
+      if (!s) return false;
+      const e = r.end ? parseLocal(r.end) : addDays(s, state.periodLength);
+      const ds = new Date(s.getFullYear(), s.getMonth(), s.getDate());
+      const de = new Date(e.getFullYear(), e.getMonth(), e.getDate());
+      return date >= ds && date < de;
+    });
+    if (inRecord) return 'period';
+    if (nextPeriod && dayDiff(nextPeriod, date) >= 0 && dayDiff(nextPeriod, date) < state.periodLength) return 'period-pred';
+    if (ovulation && dstr(date) === dstr(ovulation)) return 'ovul';
+    if (fertileStart && fertileEnd && date >= fertileStart && date <= fertileEnd) return 'fertile';
+    return '';
+  };
+
+  // Strip minggu (Senin–Minggu) yang berisi hari ini
+  const weekDays = useMemo(() => {
+    const monday = addDays(today, -((today.getDay() + 6) % 7));
+    return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  }, [today]);
+
+  const monthCells = (monthDate) => {
+    const first = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1);
     const startOffset = (first.getDay() + 6) % 7; // Senin = 0
-    const daysInMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 0).getDate();
+    const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate();
     const cells = [];
     for (let i = 0; i < startOffset; i++) cells.push(null);
     for (let d = 1; d <= daysInMonth; d++) {
-      const date = new Date(calMonth.getFullYear(), calMonth.getMonth(), d);
-      let cls = '';
-      if (nextPeriod && dayDiff(nextPeriod, date) >= 0 && dayDiff(nextPeriod, date) < state.periodLength) cls = 'period';
-      else if (ovulation && dstr(date) === dstr(ovulation)) cls = 'ovul';
-      else if (fertileStart && fertileEnd && date >= fertileStart && date <= fertileEnd) cls = 'fertile';
-      const inRecord = state.records.some((r) => {
-        const s = parseLocal(r.start);
-        const e = r.end ? parseLocal(r.end) : addDays(s, state.periodLength);
-        return s && date >= new Date(s.getFullYear(), s.getMonth(), s.getDate()) && date < new Date(e.getFullYear(), e.getMonth(), e.getDate());
-      });
-      if (inRecord) cls = 'period';
-      cells.push({ day: d, cls, isToday: dstr(date) === dstr(today) });
+      const date = new Date(monthDate.getFullYear(), monthDate.getMonth(), d);
+      cells.push({ day: d, cls: classify(date), isToday: dstr(date) === dstr(today), hasNote: state.records.some((r) => r.start && dstr(parseLocal(r.start)) === dstr(date)) });
     }
     return cells;
-  }, [calMonth, nextPeriod, ovulation, fertileStart, fertileEnd, state.records, state.periodLength, today]);
+  };
 
-  // Total hutang sholat dari semua catatan
   const debtSummary = useMemo(() => {
     const total = {};
     const paid = {};
@@ -210,7 +253,6 @@ export default function Page() {
 
   const qadhaOnce = (prayer) => {
     const debts = JSON.parse(JSON.stringify(state.debts));
-    // cari catatan pertama yang masih punya sisa untuk sholat ini
     for (const id of Object.keys(debts)) {
       const d = debts[id][prayer];
       if (d && d.paid < d.total) { d.paid += 1; break; }
@@ -258,179 +300,364 @@ export default function Page() {
   const toggleSymptom = (s) => {
     setSymptoms(symptoms.includes(s) ? symptoms.filter((x) => x !== s) : [...symptoms, s]);
   };
+  const toggleIntimacy = (s) => {
+    const cur = state.intimacy || [];
+    setState({ ...state, intimacy: cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s] });
+  };
+  const scrollToLog = () => {
+    setTab('home');
+    setTimeout(() => logRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+  };
+  const openTodayPanel = (focusIntimacy) => {
+    setTab('home');
+    setShowToday(true);
+    setTimeout(() => todayRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    if (focusIntimacy) setEditIntimacy(true);
+  };
+
+  const filteredSymptoms = SYMPTOMS.filter((s) => s.toLowerCase().includes(search.toLowerCase()));
+  const filteredMood = MOOD_CHIPS.filter((m) => m.label.toLowerCase().includes(search.toLowerCase()));
+  const moodToday = last && last.symptoms.length > 0 ? last.symptoms.join(', ') : 'Neutral';
+  const nextMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1);
 
   return (
     <div className="wrap">
-      <header className="hero anim-pop">
-        <span className="drop">🌸</span>
-        <h1>Deteksi Haid</h1>
-        <p>Prediksi siklus, catat jam mulai haid, dan pengingat hutang sholat &amp; puasa qada — datamu tersimpan di HP kamu.</p>
-      </header>
+      {tab === 'home' && (
+        <>
+          {/* Header Flo */}
+          <header className="flo-head anim-in">
+            <span className="avatar">🐱</span>
+            <span className="flo-date">{today.toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })}</span>
+            <button className="icon-btn" aria-label="Buka kalender" onClick={() => setTab('calendar')}>🗓️</button>
+          </header>
 
-      {daysToNext !== null && daysToNext <= 3 && daysToNext >= 0 && (
-        <div className="banner anim-pop">
-          🔔 <b>Pengingat:</b> Haid diperkirakan <b>{daysToNext === 0 ? 'hari ini' : `${daysToNext} hari lagi`}</b> ({fmtDate(nextPeriod)}). Siap-siap ya!
-        </div>
-      )}
-
-      {/* Dashboard */}
-      <section className="card anim-in">
-        <h2>📊 Dashboard Siklus</h2>
-        <p className="sub">Perkiraan berdasarkan catatan haid terakhir kamu.</p>
-        <div className="ring-wrap">
-          <div className="ring" style={{ '--p': ringPct }}>
-            <div className="ring-inner">
-              <span className="ring-num">{daysToNext === null ? '—' : daysToNext}</span>
-              <span className="ring-lbl">hari lagi</span>
-            </div>
-          </div>
-          <div style={{ flex: 1, minWidth: 180 }}>
-            <span className={`phase-badge ${phase.cls}`}>{phase.label}</span>
-            <p style={{ margin: '8px 0 0', fontSize: 14 }}>{phase.desc}</p>
-          </div>
-        </div>
-        <div className="stat-grid">
-          <div className="stat red"><span>Haid berikutnya</span><b>{fmtDate(nextPeriod)}</b></div>
-          <div className="stat"><span>Ovulasi</span><b>{fmtDate(ovulation)}</b></div>
-          <div className="stat"><span>Masa subur</span><b>{fertileStart ? `${fmtDate(fertileStart)} — ${fmtDate(fertileEnd)}` : '—'}</b></div>
-          <div className="stat red"><span>Hutang sholat</span><b>{debtSummary.tSum - debtSummary.pSum} dari {debtSummary.tSum} belum lunas</b></div>
-        </div>
-      </section>
-
-      {/* Catat haid */}
-      <section className="card anim-in">
-        <h2>🩸 Catat Haid</h2>
-        <p className="sub">Isi tanggal <b>dan jam</b> mulai haid — jamnya penting untuk menghitung sholat yang terlewat.</p>
-        <label>Tanggal &amp; jam mulai haid *</label>
-        <input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
-        <label>Tanggal &amp; jam suci (selesai haid)</label>
-        <input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
-        <label>Derasnya darah</label>
-        <div className="chips">
-          {FLOWS.map((f) => (
-            <button key={f} type="button" className={`chip ${flow === f ? 'red-on' : ''}`} onClick={() => setFlow(f)}>{f}</button>
-          ))}
-        </div>
-        <label>Gejala yang dirasakan</label>
-        <div className="chips">
-          {SYMPTOMS.map((s) => (
-            <button key={s} type="button" className={`chip ${symptoms.includes(s) ? 'on' : ''}`} onClick={() => toggleSymptom(s)}>{s}</button>
-          ))}
-        </div>
-        <button className="btn red" onClick={saveRecord}>💾 Simpan Catatan &amp; Hitung Hutang Sholat</button>
-      </section>
-
-      {/* Hutang sholat */}
-      <section className="card anim-in">
-        <h2>🕌 Hutang Sholat</h2>
-        <p className="sub">Dihitung otomatis dari jam mulai haid sampai jam suci, memakai perkiraan waktu sholat WIB (Subuh 04.30, Dzuhur 11.50, Ashar 15.10, Maghrib 17.45, Isya 19.00).</p>
-        {debtSummary.tSum === 0 ? (
-          <p style={{ color: 'var(--muted)', fontSize: 14 }}>Belum ada hutang tercatat. Catat haid beserta jam sucinya di atas, nanti hitungannya muncul di sini.</p>
-        ) : (
-          <>
-            <div className="progress"><div style={{ width: `${debtSummary.tSum ? Math.round((debtSummary.pSum / debtSummary.tSum) * 100) : 0}%` }} /></div>
-            <p style={{ fontSize: 13, margin: '0 0 6px' }}><b>{debtSummary.pSum}/{debtSummary.tSum}</b> sholat sudah diqadha ({debtSummary.tSum ? Math.round((debtSummary.pSum / debtSummary.tSum) * 100) : 0}%)</p>
-            {PRAYERS.map((p) => (
-              <div className="debt-row" key={p.name}>
-                <div>
-                  <div className="debt-name">{p.name} <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 12 }}>({p.time} WIB)</span></div>
-                  <div className="debt-count">{debtSummary.paid[p.name]}/{debtSummary.total[p.name]} lunas</div>
+          {/* Strip minggu */}
+          <div className="week-strip anim-in">
+            {weekDays.map((d, i) => {
+              const isToday = dstr(d) === dstr(today);
+              const cls = classify(d);
+              return (
+                <div key={i}>
+                  <div className={`week-day ${isToday ? 'today-lbl' : ''}`}>{isToday ? 'HARI INI' : DAY_LETTERS[i]}</div>
+                  <div className={`week-num ${isToday ? 'today' : ''} ${cls === 'period' ? 'period' : ''} ${cls === 'fertile' || cls === 'ovul' ? 'fertile' : ''}`}>{d.getDate()}</div>
                 </div>
-                <button className="btn small" disabled={debtSummary.paid[p.name] >= debtSummary.total[p.name]} onClick={() => qadhaOnce(p.name)}>
-                  Qadha 1×
-                </button>
+              );
+            })}
+          </div>
+
+          {daysToNext !== null && daysToNext <= 3 && daysToNext >= 0 && (
+            <div className="banner anim-pop">
+              🔔 <b>Pengingat:</b> Haid diperkirakan <b>{daysToNext === 0 ? 'hari ini' : `${daysToNext} hari lagi`}</b> ({fmtDate(nextPeriod)}). Siap-siap ya!
+            </div>
+          )}
+
+          {/* Hero tengah */}
+          <section className="flo-hero">
+            {lastStart ? (
+              <>
+                {isPeriodToday ? (
+                  <>
+                    <div className="big-label">Sedang haid</div>
+                    <div className="big-num">hari <small>ke-{cycleDay}</small></div>
+                  </>
+                ) : (
+                  <>
+                    <div className="big-label">Periode haid dalam</div>
+                    <div className="big-num">{daysToNext === null ? '—' : daysToNext} <small>hari</small></div>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="big-label">Periode haid dalam</div>
+                <div className="big-num">—</div>
+                <p className="sub">Belum ada data — catat haid pertamamu di bawah.</p>
+              </>
+            )}
+            <div className="chance">Peluang hamil {pregnancyChance.toLowerCase()} <i className="info-dot">i</i></div>
+            <p className="sub" style={{ marginTop: 6 }}>{phase.label}{cycleDay ? ` · Siklus haid hari ke-${cycleDay}` : ''}</p>
+          </section>
+
+          {/* 3 tombol aksi */}
+          <div className="actions anim-in">
+            <button className="action" onClick={scrollToLog}>
+              <span className="circle pink">🩸</span><span>Catat haid</span>
+            </button>
+            <button className="action" onClick={() => openTodayPanel(false)}>
+              <span className="circle white">＋</span><span>Gejala</span>
+            </button>
+            <button className="action" onClick={() => openTodayPanel(true)}>
+              <span className="circle white">♡</span><span>Seks</span>
+            </button>
+          </div>
+
+          {/* Wawasan harian */}
+          <h2 className="section-title">Wawasan harian saya · Hari Ini</h2>
+          <div className="insights">
+            <button className="insight-card" onClick={() => setTab('calendar')}>
+              <h3>Today&apos;s chance of pregnancy</h3>
+              <div><div className="val">{pregnancyChance}</div><div className="check">✓</div><p>See update</p></div>
+            </button>
+            <button className="insight-card soft" onClick={() => openTodayPanel(false)}>
+              <h3>Fase siklus hari ini</h3>
+              <div><div className="val" style={{ fontSize: 19 }}>{phase.label}</div><p>{phase.desc}</p></div>
+            </button>
+            <button className="insight-card illust" onClick={() => openTodayPanel(true)}>
+              <div className="heart-big">💗</div>
+              <h3>Sex drive</h3>
+              <p><b>{moodToday}</b></p>
+              <p>Dari gejala terakhir yang dicatat.</p>
+            </button>
+            <button className="insight-card" onClick={scrollToLog}>
+              <h3>Haid berikutnya</h3>
+              <div><div className="val" style={{ fontSize: 19 }}>{fmtDate(nextPeriod)}</div><p>{daysToNext === null ? 'Catat haid dulu ya' : `${daysToNext} hari lagi`}</p></div>
+            </button>
+          </div>
+
+          {/* Panel Hari Ini / Gejala */}
+          {showToday && (
+            <section className="card anim-in" ref={todayRef}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div>
+                  <h2 style={{ fontSize: 22 }}>Hari Ini</h2>
+                  <p className="sub">{cycleDay ? `Siklus haid hari ke-${cycleDay}` : 'Belum ada data siklus'}</p>
+                </div>
+                <button className="icon-btn" aria-label="Tutup" onClick={() => setShowToday(false)}>✕</button>
+              </div>
+              <div className="search-wrap">
+                <input className="search" placeholder="Cari" value={search} onChange={(e) => setSearch(e.target.value)} />
+              </div>
+              <h3>Bagaimana kondisi Anda sekarang?</h3>
+              <div className="mood-grid">
+                {filteredMood.map((m) => (
+                  <button key={m.label} className={`mood-item ${symptoms.includes(m.label) ? 'on' : ''}`} onClick={() => toggleSymptom(m.label)}>
+                    <span className="mood-ico">{m.icon}</span><span>{m.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="chips" style={{ marginTop: 12 }}>
+                {filteredSymptoms.map((s) => (
+                  <button key={s} type="button" className={`chip ${symptoms.includes(s) ? 'on' : ''}`} onClick={() => toggleSymptom(s)}>{s}</button>
+                ))}
+              </div>
+              <p className="sub" style={{ marginTop: 10 }}>Gejala yang dipilih ikut tersimpan saat kamu menyimpan catatan haid di bawah.</p>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 18 }}>
+                <h2 style={{ fontSize: 19, margin: 0 }}>Kategori</h2>
+                <button className="edit-link" onClick={() => setEditIntimacy(!editIntimacy)}>{editIntimacy ? 'Selesai' : 'Edit'}</button>
+              </div>
+              <h3>Hubungan intim dan gairah seks</h3>
+              <div className="chips">
+                {INTIMACY.map((it) => (
+                  <button key={it} type="button" className={`chip pink-soft ${editIntimacy ? '' : ''} ${(state.intimacy || []).includes(it) ? 'on' : ''}`} onClick={toggleIntimacy}>{it}</button>
+                ))}
+              </div>
+              <p className="sub" style={{ marginTop: 10 }}>Pilihanmu tersimpan otomatis di HP ini dan bisa diubah kapan saja lewat tombol Edit.</p>
+            </section>
+          )}
+
+          {/* Catat haid */}
+          <section className="card anim-in" id="catat" ref={logRef}>
+            <h2>🩸 Catat Haid</h2>
+            <p className="sub">Isi tanggal <b>dan jam</b> mulai haid — jamnya penting untuk menghitung sholat yang terlewat.</p>
+            <label>Tanggal &amp; jam mulai haid *</label>
+            <input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
+            <label>Tanggal &amp; jam suci (selesai haid)</label>
+            <input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
+            <label>Derasnya darah</label>
+            <div className="chips">
+              {FLOWS.map((f) => (
+                <button key={f} type="button" className={`chip ${flow === f ? 'on' : ''}`} onClick={() => setFlow(f)}>{f}</button>
+              ))}
+            </div>
+            <label>Gejala yang dirasakan</label>
+            <div className="chips">
+              {SYMPTOMS.map((s) => (
+                <button key={s} type="button" className={`chip ${symptoms.includes(s) ? 'on' : ''}`} onClick={() => toggleSymptom(s)}>{s}</button>
+              ))}
+            </div>
+            <button className="btn pill" onClick={saveRecord}>💾 Simpan Catatan &amp; Hitung Hutang Sholat</button>
+          </section>
+
+          {/* Riwayat */}
+          <section className="card anim-in">
+            <h2>📖 Riwayat Haid</h2>
+            {sorted.length === 0 ? (
+              <p style={{ color: 'var(--muted)', fontSize: 14 }}>Belum ada catatan. Yuk catat haid pertamamu di atas.</p>
+            ) : sorted.map((r) => (
+              <div className="hist" key={r.id}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <b>🩸 {fmtDateTime(parseLocal(r.start))}</b>
+                  <button className="del" onClick={() => deleteRecord(r.id)}>Hapus</button>
+                </div>
+                <div className="meta">Suci: {r.end ? fmtDateTime(parseLocal(r.end)) : 'belum diisi'} • Deras: {r.flow}</div>
+                {r.symptoms.length > 0 && (
+                  <div className="tags">{r.symptoms.map((s) => <span key={s} className="tag">{s}</span>)}</div>
+                )}
+                {state.debts[r.id] && (
+                  <div className="tags">
+                    {PRAYERS.map((p) => {
+                      const d = state.debts[r.id][p.name];
+                      return d && d.total > 0 ? <span key={p.name} className="tag">{p.name} {d.paid}/{d.total}</span> : null;
+                    })}
+                  </div>
+                )}
               </div>
             ))}
-          </>
-        )}
-        <div className="note">
-          <b>Catatan fiqih:</b> sholat yang ditinggalkan saat haid <b>tidak wajib diqadha</b> menurut mayoritas ulama — yang <b>wajib diqadha adalah puasa Ramadhan</b>. Penghitung sholat di atas adalah catatan pribadi sesuai permintaan, bukan kewajiban.
-        </div>
-        <h3>🌙 Puasa Qada (Ramadhan)</h3>
-        <div className="row">
-          <div>
-            <label>Hari puasa terlewat</label>
-            <input type="number" min="0" value={state.puasaTotal} onChange={(e) => setState({ ...state, puasaTotal: Math.max(0, parseInt(e.target.value) || 0) })} />
-          </div>
-          <div>
-            <label>Sudah dibayar</label>
-            <input type="number" min="0" value={state.puasaPaid} onChange={(e) => setState({ ...state, puasaPaid: Math.max(0, parseInt(e.target.value) || 0) })} />
-          </div>
-        </div>
-        <div className="progress"><div style={{ width: `${state.puasaTotal ? Math.round((Math.min(state.puasaPaid, state.puasaTotal) / state.puasaTotal) * 100) : 0}%` }} /></div>
-        <p style={{ fontSize: 13, margin: 0 }}>{Math.min(state.puasaPaid, state.puasaTotal)}/{state.puasaTotal} hari puasa sudah diqadha.</p>
-      </section>
+          </section>
+        </>
+      )}
 
-      {/* Kalender */}
-      <section className="card anim-in">
-        <h2>📅 Kalender Siklus</h2>
-        <p className="sub">{calMonth.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}</p>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
-          <button className="btn ghost small" onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1))}>‹ Bulan lalu</button>
-          <button className="btn ghost small" onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1))}>Bulan depan ›</button>
-        </div>
-        <div className="cal">
-          {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((d) => <div key={d} className="cal-head">{d}</div>)}
-          {calDays.map((c, i) => c === null
-            ? <div key={i} />
-            : <div key={i} className={`cal-day ${c.cls} ${c.isToday ? 'today' : ''}`}>{c.day}</div>)}
-        </div>
-        <div className="legend">
-          <span><span className="dot" style={{ background: '#dc2626' }} />Haid</span>
-          <span><span className="dot" style={{ background: '#2563eb' }} />Ovulasi</span>
-          <span><span className="dot" style={{ background: '#bfdbfe' }} />Masa subur</span>
-          <span><span className="dot" style={{ border: '2px solid #dc2626', background: '#fff' }} />Hari ini</span>
-        </div>
-      </section>
-
-      {/* Pengaturan + pengingat */}
-      <section className="card anim-in">
-        <h2>⚙️ Pengaturan &amp; Pengingat</h2>
-        <div className="row">
-          <div>
-            <label>Panjang siklus (hari)</label>
-            <input type="number" min="21" max="45" value={state.cycleLength} onChange={(e) => setState({ ...state, cycleLength: parseInt(e.target.value) || 28 })} />
-          </div>
-          <div>
-            <label>Lama haid (hari)</label>
-            <input type="number" min="3" max="10" value={state.periodLength} onChange={(e) => setState({ ...state, periodLength: parseInt(e.target.value) || 5 })} />
-          </div>
-        </div>
-        <button className="btn" onClick={requestNotif}>
-          {notif === 'granted' ? '🔔 Pengingat H-3 & H-1 Aktif ✓' : '🔔 Aktifkan Pengingat H-3 & H-1'}
-        </button>
-        <p className="sub" style={{ marginTop: 8 }}>Pengingat muncul saat aplikasi dibuka, 3 hari dan 1 hari sebelum haid diperkirakan datang.</p>
-        <button className="btn ghost" onClick={exportTxt}>⬇️ Unduh Rekap (.txt)</button>
-      </section>
-
-      {/* Riwayat */}
-      <section className="card anim-in">
-        <h2>📖 Riwayat Haid</h2>
-        {sorted.length === 0 ? (
-          <p style={{ color: 'var(--muted)', fontSize: 14 }}>Belum ada catatan. Yuk catat haid pertamamu di atas.</p>
-        ) : sorted.map((r) => (
-          <div className="hist" key={r.id}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-              <b>🩸 {fmtDateTime(parseLocal(r.start))}</b>
-              <button className="del" onClick={() => deleteRecord(r.id)}>Hapus</button>
+      {tab === 'calendar' && (
+        <>
+          <div className="cal-head-row anim-in">
+            <button className="icon-btn" aria-label="Tutup kalender" onClick={() => setTab('home')}>✕</button>
+            <div className="cal-toggle">
+              <button className={calView === 'month' ? 'on' : ''} onClick={() => setCalView('month')}>Bulan</button>
+              <button className={calView === 'year' ? 'on' : ''} onClick={() => setCalView('year')}>Tahun</button>
             </div>
-            <div className="meta">Suci: {r.end ? fmtDateTime(parseLocal(r.end)) : 'belum diisi'} • Deras: {r.flow}</div>
-            {r.symptoms.length > 0 && (
-              <div className="tags">{r.symptoms.map((s) => <span key={s} className="tag">{s}</span>)}</div>
-            )}
-            {state.debts[r.id] && (
-              <div className="tags">
-                {PRAYERS.map((p) => {
-                  const d = state.debts[r.id][p.name];
-                  return d && d.total > 0 ? <span key={p.name} className="tag red">{p.name} {d.paid}/{d.total}</span> : null;
+            <button className="icon-btn" aria-label="Pengaturan" onClick={() => setTab('settings')}>⚙️</button>
+          </div>
+
+          {calView === 'month' ? (
+            <>
+              {[calMonth, nextMonth].map((mDate) => (
+                <div key={dstr(mDate)} className="anim-in">
+                  <h2 className="cal-month-title">{MONTH_NAMES[mDate.getMonth()]}{mDate.getFullYear() !== today.getFullYear() ? ` ${mDate.getFullYear()}` : ''}</h2>
+                  <div className="flo-cal">
+                    {DAY_LETTERS.map((d, i) => <div key={i} className="flo-cal-head">{d}</div>)}
+                    {monthCells(mDate).map((c, i) => c === null
+                      ? <div key={i} />
+                      : (
+                        <div key={i} className={`flo-day ${c.cls} ${c.isToday ? 'today' : ''}`}>
+                          {c.day}
+                          {c.hasNote && !c.isToday ? <span className="dot-below" /> : null}
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              ))}
+              <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
+                <button className="btn ghost small" style={{ flex: 1 }} onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1))}>‹ Bulan lalu</button>
+                <button className="btn ghost small" style={{ flex: 1 }} onClick={() => setCalMonth(new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1))}>Bulan depan ›</button>
+              </div>
+              <div className="legend">
+                <span><span className="dot" style={{ background: '#f06292' }} />Haid</span>
+                <span><span className="dot dashed" />Prediksi haid</span>
+                <span><span className="dot" style={{ background: '#26a69a' }} />Masa subur</span>
+                <span><span className="dot dashed-teal" />Ovulasi</span>
+              </div>
+              <button className="btn pill" onClick={scrollToLog}>Edit tanggal periode haid</button>
+              <p className="sub" style={{ textAlign: 'center', marginTop: 10 }}>Haid berikutnya: {fmtDate(nextPeriod)} • Ovulasi: {fmtDate(ovulation)}</p>
+            </>
+          ) : (
+            <>
+              <h2 className="cal-month-title">{calMonth.getFullYear()}</h2>
+              <div className="year-grid">
+                {MONTH_NAMES.map((name, mi) => {
+                  const mDate = new Date(calMonth.getFullYear(), mi, 1);
+                  return (
+                    <div className="mini-month" key={name}>
+                      <h4>{name}</h4>
+                      <div className="mini-cal">
+                        {monthCells(mDate).map((c, i) => c === null
+                          ? <span key={i} />
+                          : <span key={i} className={c.cls === 'period' ? 'p' : c.cls === 'fertile' ? 'f' : c.cls === 'ovul' ? 'o' : ''}>{c.day}</span>)}
+                      </div>
+                    </div>
+                  );
                 })}
               </div>
-            )}
-          </div>
-        ))}
-      </section>
+              <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
+                <button className="btn ghost small" style={{ flex: 1 }} onClick={() => setCalMonth(new Date(calMonth.getFullYear() - 1, calMonth.getMonth(), 1))}>‹ Tahun lalu</button>
+                <button className="btn ghost small" style={{ flex: 1 }} onClick={() => setCalMonth(new Date(calMonth.getFullYear() + 1, calMonth.getMonth(), 1))}>Tahun depan ›</button>
+              </div>
+            </>
+          )}
+        </>
+      )}
 
-      <p className="footer">Deteksi Haid • Data hanya tersimpan di perangkat kamu (localStorage) • Perkiraan waktu sholat WIB, cek jadwal setempat • Bukan pengganti nasihat medis</p>
+      {tab === 'debt' && (
+        <section className="card anim-in">
+          <h2>🕌 Hutang Sholat</h2>
+          <p className="sub">Dihitung otomatis dari jam mulai haid sampai jam suci, memakai perkiraan waktu sholat WIB (Subuh 04.30, Dzuhur 11.50, Ashar 15.10, Maghrib 17.45, Isya 19.00).</p>
+          {debtSummary.tSum === 0 ? (
+            <p style={{ color: 'var(--muted)', fontSize: 14 }}>Belum ada hutang tercatat. Catat haid beserta jam sucinya di beranda, nanti hitungannya muncul di sini.</p>
+          ) : (
+            <>
+              <div className="progress"><div style={{ width: `${debtSummary.tSum ? Math.round((debtSummary.pSum / debtSummary.tSum) * 100) : 0}%` }} /></div>
+              <p style={{ fontSize: 13, margin: '0 0 6px' }}><b>{debtSummary.pSum}/{debtSummary.tSum}</b> sholat sudah diqadha ({debtSummary.tSum ? Math.round((debtSummary.pSum / debtSummary.tSum) * 100) : 0}%)</p>
+              {PRAYERS.map((p) => (
+                <div className="debt-row" key={p.name}>
+                  <div>
+                    <div className="debt-name">{p.name} <span style={{ fontWeight: 400, color: 'var(--muted)', fontSize: 12 }}>({p.time} WIB)</span></div>
+                    <div className="debt-count">{debtSummary.paid[p.name]}/{debtSummary.total[p.name]} lunas</div>
+                  </div>
+                  <button className="btn small" disabled={debtSummary.paid[p.name] >= debtSummary.total[p.name]} onClick={() => qadhaOnce(p.name)}>
+                    Qadha 1×
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+          <div className="note">
+            <b>Catatan fiqih:</b> sholat yang ditinggalkan saat haid <b>tidak wajib diqadha</b> menurut mayoritas ulama — yang <b>wajib diqadha adalah puasa Ramadhan</b>. Penghitung sholat di atas adalah catatan pribadi sesuai permintaan, bukan kewajiban.
+          </div>
+          <h3>🌙 Puasa Qada (Ramadhan)</h3>
+          <div className="row">
+            <div>
+              <label>Hari puasa terlewat</label>
+              <input type="number" min="0" value={state.puasaTotal} onChange={(e) => setState({ ...state, puasaTotal: Math.max(0, parseInt(e.target.value) || 0) })} />
+            </div>
+            <div>
+              <label>Sudah dibayar</label>
+              <input type="number" min="0" value={state.puasaPaid} onChange={(e) => setState({ ...state, puasaPaid: Math.max(0, parseInt(e.target.value) || 0) })} />
+            </div>
+          </div>
+          <div className="progress"><div style={{ width: `${state.puasaTotal ? Math.round((Math.min(state.puasaPaid, state.puasaTotal) / state.puasaTotal) * 100) : 0}%` }} /></div>
+          <p style={{ fontSize: 13, margin: 0 }}>{Math.min(state.puasaPaid, state.puasaTotal)}/{state.puasaTotal} hari puasa sudah diqadha.</p>
+        </section>
+      )}
+
+      {tab === 'settings' && (
+        <section className="card anim-in">
+          <h2>⚙️ Pengaturan &amp; Pengingat</h2>
+          <div className="row">
+            <div>
+              <label>Panjang siklus (hari)</label>
+              <input type="number" min="21" max="45" value={state.cycleLength} onChange={(e) => setState({ ...state, cycleLength: parseInt(e.target.value) || 28 })} />
+            </div>
+            <div>
+              <label>Lama haid (hari)</label>
+              <input type="number" min="3" max="10" value={state.periodLength} onChange={(e) => setState({ ...state, periodLength: parseInt(e.target.value) || 5 })} />
+            </div>
+          </div>
+          <button className="btn" onClick={requestNotif}>
+            {notif === 'granted' ? '🔔 Pengingat H-3 & H-1 Aktif ✓' : '🔔 Aktifkan Pengingat H-3 & H-1'}
+          </button>
+          <p className="sub" style={{ marginTop: 8 }}>Pengingat muncul saat aplikasi dibuka, 3 hari dan 1 hari sebelum haid diperkirakan datang.</p>
+          <button className="btn ghost" onClick={exportTxt}>⬇️ Unduh Rekap (.txt)</button>
+          <p className="footer">Deteksi Haid • Data hanya tersimpan di perangkat kamu (localStorage) • Perkiraan waktu sholat WIB, cek jadwal setempat • Bukan pengganti nasihat medis</p>
+        </section>
+      )}
+
+      {/* Bottom nav */}
+      <nav className="bottom-nav">
+        <button className={`nav-item ${tab === 'home' ? 'on' : ''}`} onClick={() => setTab('home')}>
+          <span className="nav-ico">🗓️</span>Hari Ini
+        </button>
+        <button className={`nav-item ${tab === 'calendar' ? 'on' : ''}`} onClick={() => setTab('calendar')}>
+          <span className="nav-ico">📅</span>Kalender
+        </button>
+        <button className={`nav-item ${tab === 'debt' ? 'on' : ''}`} onClick={() => setTab('debt')}>
+          <span className="nav-ico">🕌</span>Hutang Sholat
+          {debtSummary.tSum - debtSummary.pSum > 0 && <span className="nav-dot" />}
+        </button>
+        <button className={`nav-item ${tab === 'settings' ? 'on' : ''}`} onClick={() => setTab('settings')}>
+          <span className="nav-ico">⚙️</span>Pengaturan
+        </button>
+      </nav>
+
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
