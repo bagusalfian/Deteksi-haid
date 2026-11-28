@@ -119,6 +119,7 @@ export default function Page() {
   const [editMode, setEditMode] = useState(false);
   const [editDays, setEditDays] = useState([]);
   const [chatOpen, setChatOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [chatMsgs, setChatMsgs] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [chatLoaded, setChatLoaded] = useState(false);
@@ -167,6 +168,14 @@ export default function Page() {
   useEffect(() => {
     if (chatOpen) chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMsgs, chatOpen]);
+
+  // Tutup popup Informasi dengan tombol Escape
+  useEffect(() => {
+    if (!infoOpen) return;
+    const onKey = (e) => { if (e.key === 'Escape') setInfoOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [infoOpen]);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -536,17 +545,37 @@ export default function Page() {
       <div className="cute-decor" aria-hidden="true">
         <span>💗</span><span>🌸</span><span>💜</span><span>🌷</span><span>💕</span><span>✨</span>
       </div>
+      {/* Transisi halus saat pindah tab (fade) — key={tab} me-remount konten tiap ganti tab */}
+      <div key={tab} className="tab-fade">
       {tab === 'home' && (
         <>
           {/* Header Flo */}
-          <header className="flo-head anim-in">
+          <header className="flo-head anim-in" style={{ animationDelay: '0ms' }}>
             <span className="avatar">🐱</span>
             <span className="flo-date">{today.toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })}</span>
-            <button className="icon-btn" aria-label="Buka kalender" onClick={() => setTab('calendar')}>🗓️</button>
+            <div className="head-actions">
+              <button className="icon-btn" aria-label="Buka kalender" onClick={() => setTab('calendar')}>🗓️</button>
+              <button className="icon-btn" aria-label="Informasi aplikasi" aria-expanded={infoOpen} onClick={() => setInfoOpen((v) => !v)}>⋮</button>
+            </div>
           </header>
 
+          {/* Popup Informasi */}
+          {infoOpen && (
+            <>
+              <div className="info-overlay" onClick={() => setInfoOpen(false)} aria-hidden="true" />
+              <div className="info-menu" role="dialog" aria-label="Informasi aplikasi">
+                <button className="info-close" type="button" aria-label="Tutup informasi" onClick={() => setInfoOpen(false)}>✕</button>
+                <h3>💗 Informasi</h3>
+                <p className="info-app"><b>Deteksi Haid</b></p>
+                <p className="info-desc">Prediksi siklus haid, ovulasi, dan masa subur — lengkap dengan penghitung hutang sholat, puasa qada, dan chatbot Tanya Haid.</p>
+                <div className="info-row"><span>Versi</span><b>1.0</b></div>
+                <div className="info-row"><span>Dibuat oleh</span><b>Nggu You (Bagus Alfiansyah)</b></div>
+              </div>
+            </>
+          )}
+
           {/* Strip minggu */}
-          <div className="week-strip anim-in">
+          <div className="week-strip anim-in" style={{ animationDelay: '80ms' }}>
             {weekDays.map((d, i) => {
               const isToday = dstr(d) === dstr(today);
               const cls = classify(d);
@@ -566,7 +595,7 @@ export default function Page() {
           )}
 
           {/* Hero tengah */}
-          <section className="flo-hero">
+          <section className="flo-hero" style={{ animationDelay: '160ms' }}>
             {lastStart ? (
               <>
                 {isPeriodToday ? (
@@ -593,7 +622,7 @@ export default function Page() {
           </section>
 
           {/* 3 tombol aksi */}
-          <div className="actions anim-in">
+          <div className="actions anim-in" style={{ animationDelay: '240ms' }}>
             <button className="action" onClick={scrollToLog}>
               <span className="circle pink">🩸</span><span>Catat haid</span>
             </button>
@@ -606,27 +635,27 @@ export default function Page() {
           </div>
 
           {/* Wawasan harian */}
-          <h2 className="section-title">Wawasan harian saya · Hari Ini</h2>
+          <h2 className="section-title anim-in" style={{ animationDelay: '320ms' }}>Wawasan harian saya · Hari Ini</h2>
           <div className="insights">
-            <button className="insight-card" onClick={() => setTab('calendar')}>
+            <button className="insight-card" style={{ animationDelay: '340ms' }} onClick={() => setTab('calendar')}>
               <h3>Today&apos;s chance of pregnancy</h3>
               <div><div className="val">{pregnancyChance}</div><div className="check">✓</div><p>See update</p></div>
             </button>
-            <button className="insight-card soft" onClick={() => openTodayPanel(false)}>
+            <button className="insight-card soft" style={{ animationDelay: '400ms' }} onClick={() => openTodayPanel(false)}>
               <h3>Fase siklus hari ini</h3>
               <div><div className="val" style={{ fontSize: 19 }}>{phase.label}</div><p>{phase.desc}</p></div>
             </button>
-            <button className="insight-card illust" onClick={() => openTodayPanel(true)}>
+            <button className="insight-card illust" style={{ animationDelay: '460ms' }} onClick={() => openTodayPanel(true)}>
               <div className="heart-big">💗</div>
               <h3>Sex drive</h3>
               <p><b>{moodToday}</b></p>
               <p>Dari gejala terakhir yang dicatat.</p>
             </button>
-            <button className="insight-card" onClick={scrollToLog}>
+            <button className="insight-card" style={{ animationDelay: '520ms' }} onClick={scrollToLog}>
               <h3>Haid berikutnya</h3>
               <div><div className="val" style={{ fontSize: 19 }}>{fmtDate(nextPeriod)}</div><p>{daysToNext === null ? 'Catat haid dulu ya' : `${daysToNext} hari lagi`}</p></div>
             </button>
-            <button className="insight-card" onClick={() => setTab('calendar')}>
+            <button className="insight-card" style={{ animationDelay: '580ms' }} onClick={() => setTab('calendar')}>
               <h3><span className="dot dashed-teal" /> Ovulasi</h3>
               <div><div className="val" style={{ fontSize: 19 }}>{fmtDate(ovulation)}</div><p>{ovulation ? `Masa subur: ${fmtDate(fertileStart)} s/d ${fmtDate(fertileEnd)}` : 'Catat haid dulu supaya prediksi ovulasi muncul'}</p></div>
             </button>
@@ -893,6 +922,7 @@ export default function Page() {
           <p className="footer">Deteksi Haid • Data hanya tersimpan di perangkat kamu (localStorage) • Perkiraan waktu sholat WIB, cek jadwal setempat • Bukan pengganti nasihat medis</p>
         </section>
       )}
+      </div>
 
       {/* Bottom nav */}
       <nav className="bottom-nav">
