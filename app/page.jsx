@@ -550,6 +550,10 @@ export default function Page() {
     if (has('pengingat', 'notifikasi', 'reminder')) {
       return 'Pengingat H-3 & H-1 bisa diaktifkan di tab Pengaturan — tekan "Aktifkan Pengingat H-3 & H-1" dan izinkan notifikasi. Pengingat muncul saat aplikasi dibuka, 3 hari dan 1 hari sebelum haid diperkirakan datang.';
     }
+    // Tangkapan umum: keluhan tidak enak badan tanpa kata kunci spesifik
+    if (has('enak badan', 'tidak nyaman', 'nggak nyaman', 'gak nyaman', 'tidak enak', 'nggak enak', 'perih', 'tidak seperti biasa', 'nggak seperti biasa', 'tidak kaya biasa', 'nggak kaya biasa', 'beda dari biasa', 'beda dari biasanya', 'nggak kayak biasa', 'tidak kayak biasa')) {
+      return 'Kalau badan terasa tidak enak atau berbeda dari biasanya saat haid, coba istirahat cukup, minum air hangat, dan kompres hangat di bagian yang terasa tidak nyaman. Kalau kamu ceritakan bagian mana yang sakit atau tidak nyaman — misalnya perut, punggung, kepala, atau payudara — aku bisa bantu lebih spesifik.\n\nKalau keluhannya makin parah, tidak membaik setelah istirahat, atau disertai demam dan pendarahan hebat, sebaiknya segera periksa ke dokter atau bidan ya.';
+    }
     return 'Maaf, aku belum paham pertanyaan itu. Coba tanya dengan kata lain, atau pilih salah satu pertanyaan cepat di bawah ini ya. Aku bisa bantu seputar haid berikutnya, ovulasi, masa subur, gejala, hutang sholat, dan cara pakai aplikasi.';
   };
 
