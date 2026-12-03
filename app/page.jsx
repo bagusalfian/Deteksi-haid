@@ -40,6 +40,7 @@ const QUICK_QUESTIONS = [
   'Bagaimana cara catat haid?',
   'Apa itu hutang sholat?',
   'Haidku telat, kenapa?',
+  'Kenapa punggungku sakit?',
 ];
 
 function dstr(d) {
@@ -440,7 +441,11 @@ export default function Page() {
 
   /* ---------- Chatbot: jawab dari aturan kata kunci + data siklus user ---------- */
   const getBotReply = (raw) => {
-    const q = raw.toLowerCase();
+    // Normalisasi: huruf kecil + huruf yang diulang 3x atau lebih jadi 1
+    // ("bangettt" -> "banget", "sakittt" -> "sakit") supaya ketikan
+    // santai tetap cocok dengan kata kunci. Huruf ganda 2x dibiarkan
+    // ("Allah", "assalamu" tetap utuh).
+    const q = raw.toLowerCase().replace(/(.)\1{2,}/g, '$1');
     const has = (...words) => words.some((w) => q.includes(w));
     const isGreeting = /^(hai|hi|halo|hallo|hello)\b/.test(q) || q.includes('assalamu') || q.includes('selamat pagi') || q.includes('selamat siang') || q.includes('selamat sore') || q.includes('selamat malam');
 
@@ -473,9 +478,37 @@ export default function Page() {
     if (has('siklus')) {
       return `Panjang siklusmu saat ini ${state.cycleLength} hari dan lama haid ${state.periodLength} hari. Kalau mau diubah, buka tab Pengaturan di bawah, lalu isi angka yang sesuai. Siklus normal umumnya 21–35 hari.`;
     }
-    // Gejala
-    if (has('kram', 'nyeri', 'sakit perut', 'sakit kepala', 'pusing')) {
-      return 'Untuk kram atau nyeri haid, coba kompres hangat di perut bawah, minum air hangat, istirahat cukup, dan olahraga ringan seperti jalan kaki. Kalau nyerinya sangat hebat sampai mengganggu aktivitas atau tidak membaik, konsultasikan ke dokter ya. Jangan lupa catat gejalanya di panel Hari Ini supaya polanya tercatat.';
+    // Gejala — sakit punggung/pinggang (paling sering ditanyakan)
+    if (has('punggung', 'pinggang', 'punggung bawah', 'sakit pinggang', 'pegal punggung')) {
+      return 'Sakit punggung bawah saat haid itu umum — rahim berkontraksi untuk meluruhkan dindingnya dan melepaskan prostaglandin, dan nyerinya bisa menjalar ke punggung bawah dan pinggang. Coba kompres hangat di punggung bawah atau perut, istirahat dengan posisi nyaman (misalnya berbaring miring dengan bantal di antara lutut), peregangan ringan, dan obat pereda nyeri bila perlu.\n\nTapi kalau sakitnya lebih parah dari biasanya, tidak membaik setelah istirahat atau obat, atau disertai demam, pendarahan sangat banyak, atau sampai pingsan — sebaiknya segera periksa ke dokter atau bidan ya. Catat juga "Nyeri punggung" di panel Hari Ini supaya polanya tercatat.';
+    }
+    // Gejala pencernaan
+    if (has('mual', 'muntah', 'kembung', 'begah', 'diare', 'mencret', 'sembelit', 'susah bab', 'perut kembung')) {
+      return 'Mual, perut kembung, atau BAB tidak lancar menjelang/saat haid itu umum karena perubahan hormon (prostaglandin juga memengaruhi usus). Coba makan sedikit tapi sering, hindari makanan terlalu pedas/berlemak, minum air hangat, dan gerak ringan. Kalau muntah terus, diare hebat sampai dehidrasi, atau sakit perutnya tidak tertahankan, segera periksa ke dokter ya.';
+    }
+    // Susah tidur
+    if (has('susah tidur', 'tidak bisa tidur', 'nggak bisa tidur', 'gak bisa tidur', 'insomnia', 'sulit tidur', 'tidak nyenyak')) {
+      return 'Susah tidur menjelang haid bisa karena nyeri, perubahan suhu tubuh, atau hormon. Coba kurangi kafein di sore hari, jauhkan HP sebelum tidur, dan buat kamar senyaman mungkin. Kalau nyerinya yang bikin tidak bisa tidur, kompres hangat dan istirahat cukup bisa membantu.';
+    }
+    // Nafsu makan
+    if (has('nafsu makan', 'lapar terus', 'lapar', 'ngemil', 'pengen makan', 'ingin makan')) {
+      return 'Nafsu makan naik menjelang haid itu wajar karena perubahan hormon. Tidak apa-apa ngemil, tapi coba pilih yang mengenyangkan seperti buah, kacang, atau yoghurt, dan tetap minum air yang cukup — kadang haus terasa seperti lapar. Kalau berat badan berubah drastis atau siklus jadi tidak teratur, konsultasikan ke dokter ya.';
+    }
+    // Keputihan
+    if (has('keputihan', 'lendir', 'cairan')) {
+      return 'Keputihan bening atau putih susu, tidak berbau menyengat dan tidak gatal, itu normal — jumlahnya bisa bertambah menjelang ovulasi. Jaga kebersihan area kewanitaan dan pakai celana dalam katun. Kalau keputihannya berbau tidak sedap, berwarna kehijauan/kekuningan, atau disertai gatal dan perih, sebaiknya periksa ke dokter ya.';
+    }
+    // Darah haid: banyak/sedikit, lama/pendek, flek
+    if (has('darah banyak', 'banyak banget', 'darah sedikit', 'darah dikit', 'haid lama', 'haid sebentar', 'haid pendek', 'flek', 'bercak', 'pendarahan')) {
+      return 'Volume dan lama haid bisa berbeda tiap orang dan tiap siklus. Haid normal umumnya 2–7 hari. Kalau darahnya sangat banyak sampai harus sering ganti pembalut, ada gumpalan besar, haid lebih dari 7 hari, atau flek muncul di luar jadwal terus-menerus, sebaiknya konsultasikan ke dokter atau bidan ya. Catat tanggal dan lama haidmu di aplikasi ini supaya polanya kelihatan.';
+    }
+    // Nyeri/kram umum (kata kunci diperluas: "sakit" saja pun dikenali)
+    if (has('kram', 'nyeri', 'sakit perut', 'sakit kepala', 'pusing', 'sakit', 'pegal', 'pegal-pegal', 'linu', 'ngilu')) {
+      return 'Untuk kram atau nyeri haid, coba kompres hangat di perut bawah, minum air hangat, istirahat cukup, dan olahraga ringan seperti jalan kaki. Kalau nyerinya sangat hebat sampai mengganggu aktivitas, lebih sakit dari biasanya, atau tidak membaik setelah istirahat dan obat, konsultasikan ke dokter ya. Jangan lupa catat gejalanya di panel Hari Ini supaya polanya tercatat.';
+    }
+    // Nyeri makin parah — tangkapan pengaman bila tidak ada gejala spesifik yang cocok
+    if (has('lebih sakit', 'makin sakit', 'semakin sakit', 'sangat sakit', 'tidak tertahankan', 'tidak tahan', 'makin parah', 'parah')) {
+      return 'Kalau nyerinya terasa lebih parah dari biasanya, tidak membaik setelah istirahat dan obat pereda nyeri, atau sampai mengganggu aktivitas sehari-hari, sebaiknya segera periksa ke dokter atau bidan — terutama bila disertai demam, pendarahan sangat banyak, atau pingsan. Sementara itu, kompres hangat, istirahat, dan minum air hangat bisa membantu meredakan.';
     }
     if (has('jerawat')) {
       return 'Jerawat menjelang haid umum terjadi karena perubahan hormon. Jaga kebersihan wajah, jangan dipencet, dan cukup tidur. Kalau jerawatnya parah atau tidak membaik, bisa konsultasi ke dokter kulit. Kamu bisa mencatat "Jerawat" di panel Hari Ini.';
