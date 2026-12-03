@@ -447,6 +447,9 @@ export default function Page() {
     // ("Allah", "assalamu" tetap utuh).
     const q = raw.toLowerCase().replace(/(.)\1{2,}/g, '$1');
     const has = (...words) => words.some((w) => q.includes(w));
+    // hasAll: semua kata harus ada, tapi boleh terpisah
+    // ("darahnya keluarnya lebih banyak" -> "darah" + "banyak")
+    const hasAll = (...words) => words.every((w) => q.includes(w));
     const isGreeting = /^(hai|hi|halo|hallo|hello)\b/.test(q) || q.includes('assalamu') || q.includes('selamat pagi') || q.includes('selamat siang') || q.includes('selamat sore') || q.includes('selamat malam');
 
     if (isGreeting) {
@@ -464,7 +467,7 @@ export default function Page() {
       return `Ovulasi diperkirakan ${fmtDate(ovulation)}. Masa suburmu ${fmtDate(fertileStart)} s/d ${fmtDate(fertileEnd)} — peluang hamil paling tinggi di rentang itu. Ingat ya, ini hanya perkiraan berdasarkan siklus ${state.cycleLength} hari, bukan alat kontrasepsi atau diagnosis.`;
     }
     // Haid berikutnya
-    if (has('kapan haid', 'haid berikutnya', 'haid kapan', 'datang bulan', 'mens kapan', 'menstruasi kapan')) {
+    if (has('kapan haid', 'haid berikutnya', 'haid kapan', 'datang bulan', 'mens kapan', 'menstruasi kapan') || hasAll('haid', 'kapan') || hasAll('mens', 'kapan') || hasAll('haid', 'datang') || hasAll('mens', 'datang')) {
       if (!nextPeriod) return 'Aku belum bisa memprediksi karena belum ada data haid. Catat haid pertamamu dulu di beranda (tanggal & jam mulai haid), nanti aku hitungkan.';
       if (daysToNext === 0) return `Haid diperkirakan hari ini (${fmtDate(nextPeriod)}). Siap-siap ya! 💗`;
       if (daysToNext > 0) return `Haid berikutnya diperkirakan ${fmtDate(nextPeriod)} — ${daysToNext} hari lagi. Prediksi ini dihitung dari haid terakhirmu dengan panjang siklus ${state.cycleLength} hari.`;
@@ -487,7 +490,7 @@ export default function Page() {
       return 'Mual, perut kembung, atau BAB tidak lancar menjelang/saat haid itu umum karena perubahan hormon (prostaglandin juga memengaruhi usus). Coba makan sedikit tapi sering, hindari makanan terlalu pedas/berlemak, minum air hangat, dan gerak ringan. Kalau muntah terus, diare hebat sampai dehidrasi, atau sakit perutnya tidak tertahankan, segera periksa ke dokter ya.';
     }
     // Susah tidur
-    if (has('susah tidur', 'tidak bisa tidur', 'nggak bisa tidur', 'gak bisa tidur', 'insomnia', 'sulit tidur', 'tidak nyenyak')) {
+    if (has('susah tidur', 'tidak bisa tidur', 'nggak bisa tidur', 'gak bisa tidur', 'insomnia', 'sulit tidur', 'tidak nyenyak', 'tidur')) {
       return 'Susah tidur menjelang haid bisa karena nyeri, perubahan suhu tubuh, atau hormon. Coba kurangi kafein di sore hari, jauhkan HP sebelum tidur, dan buat kamar senyaman mungkin. Kalau nyerinya yang bikin tidak bisa tidur, kompres hangat dan istirahat cukup bisa membantu.';
     }
     // Nafsu makan
@@ -498,8 +501,9 @@ export default function Page() {
     if (has('keputihan', 'lendir', 'cairan')) {
       return 'Keputihan bening atau putih susu, tidak berbau menyengat dan tidak gatal, itu normal — jumlahnya bisa bertambah menjelang ovulasi. Jaga kebersihan area kewanitaan dan pakai celana dalam katun. Kalau keputihannya berbau tidak sedap, berwarna kehijauan/kekuningan, atau disertai gatal dan perih, sebaiknya periksa ke dokter ya.';
     }
-    // Darah haid: banyak/sedikit, lama/pendek, flek
-    if (has('darah banyak', 'banyak banget', 'darah sedikit', 'darah dikit', 'haid lama', 'haid sebentar', 'haid pendek', 'flek', 'bercak', 'pendarahan')) {
+    // Darah haid: banyak/sedikit, lama/pendek, flek (cocokkan kombinasi kata,
+    // bukan frasa utuh — "darahnya keluarnya lebih banyak" tetap kena)
+    if (has('darah banyak', 'banyak banget', 'darah sedikit', 'darah dikit', 'haid lama', 'haid sebentar', 'haid pendek', 'flek', 'bercak', 'pendarahan') || hasAll('darah', 'banyak') || hasAll('darah', 'deras') || hasAll('keluar', 'banyak') || hasAll('darah', 'sedikit') || hasAll('darah', 'dikit') || hasAll('darah', 'lama')) {
       return 'Volume dan lama haid bisa berbeda tiap orang dan tiap siklus. Haid normal umumnya 2–7 hari. Kalau darahnya sangat banyak sampai harus sering ganti pembalut, ada gumpalan besar, haid lebih dari 7 hari, atau flek muncul di luar jadwal terus-menerus, sebaiknya konsultasikan ke dokter atau bidan ya. Catat tanggal dan lama haidmu di aplikasi ini supaya polanya kelihatan.';
     }
     // Nyeri/kram umum (kata kunci diperluas: "sakit" saja pun dikenali)
